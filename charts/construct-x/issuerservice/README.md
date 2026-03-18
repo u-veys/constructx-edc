@@ -12,8 +12,8 @@ Be sure to provide the following configuration entry to your Construct-X Issuers
 ### Launching the application
 
 ```shell
-helm package .
 helm dependency build
+helm package .
  
 helm install my-release <path-to-the-chart-package> \
      -f example-values.yaml

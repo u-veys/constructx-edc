@@ -12,7 +12,7 @@ identityhub:
     oauth:
       client:
         id: "did:web:participant-identityhub.dev"
-        secret_alias: "secret" # must match the alias set in the participant registration request
+        secret_alias: "my-client-secret" # must match the alias set in the participant registration request
   ingresses:
     - enabled: true
       hostname: "participant-identityhub.dev"

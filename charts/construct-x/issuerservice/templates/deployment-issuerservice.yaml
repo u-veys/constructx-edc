@@ -156,14 +156,6 @@ spec:
             - name: "EDC_HOSTNAME"
               value: {{ .Values.issuerservice.id | required ".Values.issuerservice.id is required" | quote }}
 
-            ###########################
-            ## LOGGING CONFIGURATION ##
-            ###########################
-            {{ if .Values.log4j2.enableJsonLogs}}
-            - name: LOG4J_CONFIGURATION_FILE
-              value: "/app/log4j2.yaml"
-            {{ end }}
-
             ##############
             # STATUSLIST #
             ##############

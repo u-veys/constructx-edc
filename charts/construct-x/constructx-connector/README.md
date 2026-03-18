@@ -24,8 +24,8 @@ to launch the application.
 Combined, run this shell command to start the Construct-X EDC runtime:
 
 ```shell
-helm package .
 helm dependency build
+helm package .
  
 helm install my-release <path-to-the-chart-package> \
      -f example-values.yaml
