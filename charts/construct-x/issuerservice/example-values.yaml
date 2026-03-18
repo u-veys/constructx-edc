@@ -1,0 +1,14 @@
+issuerservice:
+  id: "did:web:dataspace-issuerservice.dev"
+  ingresses:
+    - enabled: true
+      hostname: "dataspace-issuerservice.dev"
+      className: "nginx"
+      endpoints:
+        - did
+        - identity
+        - admin
+        - statuslist
+        - issuance
+      tls:
+        enabled: false

@@ -1,0 +1,331 @@
+#################################################################################
+#  Copyright (c) 2026 Materna Information & Communications SE
+#  Copyright (c) 2023 ZF Friedrichshafen AG
+#  Copyright (c) 2023 Mercedes-Benz Tech Innovation GmbH
+#  Copyright (c) 2023 Bayerische Motoren Werke Aktiengesellschaft (BMW AG)
+#  Copyright (c) 2021,2023 Contributors to the Eclipse Foundation
+#
+#  See the NOTICE file(s) distributed with this work for additional
+#  information regarding copyright ownership.
+#
+#  This program and the accompanying materials are made available under the
+#  terms of the Apache License, Version 2.0 which is available at
+#  https://www.apache.org/licenses/LICENSE-2.0.
+#
+#  Unless required by applicable law or agreed to in writing, software
+#  distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
+#  WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
+#  License for the specific language governing permissions and limitations
+#  under the License.
+#
+#  SPDX-License-Identifier: Apache-2.0
+#################################################################################
+
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "issuerservice.fullname" . }}
+  labels:
+    {{- include "issuerservice.labels" . | nindent 4 }}
+spec:
+  {{- if not .Values.issuerservice.autoscaling.enabled }}
+  replicas: {{ .Values.issuerservice.replicaCount }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "issuerservice.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      {{- with .Values.issuerservice.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      labels:
+        {{- include "issuerservice.selectorLabels" . | nindent 8 }}
+        {{- with .Values.issuerservice.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "issuerservice.serviceAccountName" . }}
+      securityContext:
+        {{- toYaml .Values.issuerservice.podSecurityContext | nindent 8 }}
+      {{- if or .Values.issuerservice.initContainers .Values.customCaCerts (and .Values.issuerservice.waitForPostgres .Values.install.postgresql) }}
+      initContainers:
+        {{- if .Values.issuerservice.initContainers }}
+        {{- toYaml .Values.issuerservice.initContainers | nindent 8 }}
+        {{- end }}
+        {{- if .Values.customCaCerts }}
+        - name: custom-cacerts
+          # either use the specified image, or use the default one
+          {{- if .Values.issuerservice.image.repository }}
+          image: "{{ .Values.issuerservice.image.repository }}:{{ .Values.issuerservice.image.tag | default .Chart.AppVersion }}"
+          {{- else }}
+          image: "issuerservice-dev:{{ .Values.issuerservice.image.tag | default .Chart.AppVersion }}"
+          {{- end }}
+          imagePullPolicy: {{ .Values.issuerservice.image.pullPolicy }}
+          command:
+            - /bin/sh
+            - -c
+            - |
+              cp /opt/java/openjdk/lib/security/cacerts /workdir/
+              find /cacerts -type f \( -iname \*.crt -o -iname \*.pem \) -exec echo "{}" \; | while read PEM_FILE_PATH; do
+                PEM_FILE=${PEM_FILE_PATH##*/}
+                ALIAS=${PEM_FILE%.*}
+                echo "adding ${PEM_FILE} with alias ${ALIAS} to cacerts ..."
+                keytool -import -noprompt -trustcacerts -alias ${ALIAS} -file ${PEM_FILE_PATH} -keystore /workdir/cacerts -storepass changeit
+              done
+          securityContext:
+            {{- toYaml .Values.issuerservice.securityContext | nindent 12 }}
+          volumeMounts:
+            - name: custom-cacertificates
+              mountPath: /cacerts
+            - name: custom-cacerts
+              mountPath: /workdir
+        {{- end }}
+        {{- if .Values.issuerservice.waitForPostgres }}
+        - name: wait-for-postgres
+          image: alpine:3.23.3
+          command: ["/bin/sh", "/scripts/wait-for-postgres.sh"]
+          volumeMounts:
+            - name: postgresql-script
+              mountPath: /scripts
+        {{- end }}
+      {{- end }}
+      containers:
+        - name: {{ .Chart.Name }}
+          securityContext:
+            {{- toYaml .Values.issuerservice.securityContext | nindent 12 }}
+          {{- if .Values.issuerservice.image.repository }}
+          image: "{{ .Values.issuerservice.image.repository }}:{{ .Values.issuerservice.image.tag | default .Chart.AppVersion }}"
+          {{- else }}
+          image: "issuerservice-dev:{{ .Values.issuerservice.image.tag | default .Chart.AppVersion }}"
+          {{- end }}
+          imagePullPolicy: {{ .Values.issuerservice.image.pullPolicy }}
+          args: [ --log-level={{ .Values.issuerservice.logs.level | required ".Values.issuerservice.logs.level is required" }} ]
+          ports:
+          {{- range $key,$value := .Values.issuerservice.endpoints }}
+          - name: {{ $key }}
+            containerPort: {{ $value.port }}
+            protocol: TCP
+          {{- end }}
+          {{- if .Values.issuerservice.livenessProbe.enabled }}
+          livenessProbe:
+            httpGet:
+              path: {{ .Values.issuerservice.endpoints.default.path }}/check/liveness
+              port: {{ .Values.issuerservice.endpoints.default.port }}
+            initialDelaySeconds: {{ .Values.issuerservice.livenessProbe.initialDelaySeconds }}
+            periodSeconds: {{ .Values.issuerservice.livenessProbe.periodSeconds }}
+            timeoutSeconds: {{ .Values.issuerservice.livenessProbe.timeoutSeconds }}
+            failureThreshold: {{ .Values.issuerservice.livenessProbe.failureThreshold }}
+            successThreshold: {{ .Values.issuerservice.livenessProbe.successThreshold }}
+          {{- end }}
+          {{- if .Values.issuerservice.readinessProbe.enabled }}
+          readinessProbe:
+            httpGet:
+              path: {{ .Values.issuerservice.endpoints.default.path }}/check/readiness
+              port: {{ .Values.issuerservice.endpoints.default.port }}
+            initialDelaySeconds: {{ .Values.issuerservice.readinessProbe.initialDelaySeconds }}
+            periodSeconds: {{ .Values.issuerservice.readinessProbe.periodSeconds }}
+            timeoutSeconds: {{ .Values.issuerservice.readinessProbe.timeoutSeconds }}
+            failureThreshold: {{ .Values.issuerservice.readinessProbe.failureThreshold }}
+            successThreshold: {{ .Values.issuerservice.readinessProbe.successThreshold }}
+          {{- end }}
+          resources:
+            {{- toYaml .Values.issuerservice.resources | nindent 12 }}
+          env:
+          {{- if .Values.issuerservice.debug.enabled }}
+            - name: "JAVA_TOOL_OPTIONS"
+            {{- if .Values.issuerservice.debug.suspendOnStart }}
+              value: >-
+                {{ printf "-agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=%v" .Values.issuerservice.debug.port }}
+            {{- else }}
+              value: >-
+                {{ printf "-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=%v" .Values.issuerservice.debug.port }}
+            {{- end }}
+          {{- end }}
+
+            ########################
+            ## ID CONFIGURATION ##
+            ########################
+            - name: "EDC_HOSTNAME"
+              value: {{ .Values.issuerservice.id | required ".Values.issuerservice.id is required" | quote }}
+
+            ###########################
+            ## LOGGING CONFIGURATION ##
+            ###########################
+            {{ if .Values.log4j2.enableJsonLogs}}
+            - name: LOG4J_CONFIGURATION_FILE
+              value: "/app/log4j2.yaml"
+            {{ end }}
+
+            ##############
+            # STATUSLIST #
+            ##############
+            - name: "EDC_STATUSLIST_CALLBACK_ADDRESS"
+              value: {{ printf "%s%s" (include "issuerservice.url.statuslist" .) .Values.issuerservice.endpoints.statuslist.path | quote }}
+            - name: "EDC_ISSUER_STATUSLIST_SIGNING_KEY_ALIAS"
+              value: {{ .Values.issuerservice.endpoints.statuslist.signingKeyAlias | quote }}
+
+            #######
+            # API #
+            #######
+            - name: "WEB_HTTP_PORT"
+              value: {{ .Values.issuerservice.endpoints.default.port | quote }}
+            - name: "WEB_HTTP_PATH"
+              value: {{ .Values.issuerservice.endpoints.default.path | quote }}
+            - name: "WEB_HTTP_DID_PORT"
+              value: {{ .Values.issuerservice.endpoints.did.port | quote }}
+            - name: "WEB_HTTP_DID_PATH"
+              value: {{ .Values.issuerservice.endpoints.did.path | quote }}
+            - name: "WEB_HTTP_IDENTITY_PORT"
+              value: {{ .Values.issuerservice.endpoints.identity.port | quote }}
+            - name: "WEB_HTTP_IDENTITY_PATH"
+              value: {{ .Values.issuerservice.endpoints.identity.path | quote }}
+            - name: "WEB_HTTP_STATUSLIST_PORT"
+              value: {{ .Values.issuerservice.endpoints.statuslist.port | quote }}
+            - name: "WEB_HTTP_STATUSLIST_PATH"
+              value: {{ .Values.issuerservice.endpoints.statuslist.path | quote }}
+            - name: "WEB_HTTP_ISSUERADMIN_PORT"
+              value: {{ .Values.issuerservice.endpoints.admin.port | quote }}
+            - name: "WEB_HTTP_ISSUERADMIN_PATH"
+              value: {{ .Values.issuerservice.endpoints.admin.path | quote }}
+            - name: "WEB_HTTP_ISSUANCE_PORT"
+              value: {{ .Values.issuerservice.endpoints.issuance.port | quote }}
+            - name: "WEB_HTTP_ISSUANCE_PATH"
+              value: {{ .Values.issuerservice.endpoints.issuance.path | quote }}
+
+            ###############
+            ## SUPERUSER ##
+            ###############
+            - name: "EDC_IH_API_SUPERUSER_ID"
+              value: admin
+            - name: "EDC_IH_API_SUPERUSER_KEY"
+              value: "YWRtaW4.adminKey"
+
+            ###########
+            ## VAULT ##
+            ###########
+            # see extension https://github.com/eclipse-edc/Connector/tree/main/extensions/common/vault/vault-hashicorp
+            - name: "EDC_VAULT_HASHICORP_URL"
+              value: {{ tpl .Values.vault.hashicorp.url . | quote }}
+            - name: "EDC_VAULT_HASHICORP_TOKEN"
+              value: {{ .Values.vault.hashicorp.token | required ".Values.vault.hashicorp.token is required" | quote }}
+            - name: "EDC_VAULT_HASHICORP_TIMEOUT_SECONDS"
+              value: {{ .Values.vault.hashicorp.timeout | quote }}
+            - name: "EDC_VAULT_HASHICORP_HEALTH_CHECK_ENABLED"
+              value: {{ .Values.vault.hashicorp.healthCheck.enabled | quote }}
+            - name: "EDC_VAULT_HASHICORP_HEALTH_CHECK_STANDBY_OK"
+              value: {{ .Values.vault.hashicorp.healthCheck.standbyOk | quote }}
+            - name: "EDC_VAULT_HASHICORP_API_SECRET_PATH"
+              value: {{ .Values.vault.hashicorp.paths.secret | quote }}
+            - name: "EDC_VAULT_HASHICORP_API_HEALTH_CHECK_PATH"
+              value: {{ .Values.vault.hashicorp.paths.health | quote }}
+            {{- if .Values.vault.hashicorp.paths.folder }}
+            - name: "EDC_VAULT_HASHICORP_FOLDER"
+              value: {{ .Values.vault.hashicorp.paths.folder | quote }}
+            {{  end }}
+
+            ################
+            ## POSTGRESQL ##
+            ################
+            # default datasource
+            - name: "EDC_DATASOURCE_DEFAULT_USER"
+              value: {{ .Values.postgresql.auth.username | required ".Values.postgresql.auth.username is required" | quote }}
+            - name: "EDC_DATASOURCE_DEFAULT_PASSWORD"
+              value: {{ .Values.postgresql.auth.password | required ".Values.postgresql.auth.password is required" | quote }}
+            - name: "EDC_DATASOURCE_DEFAULT_URL"
+              value: "{{ tpl .Values.postgresql.jdbcUrl . }}"
+            - name: "EDC_SQL_SCHEMA_AUTOCREATE"
+              value: {{ .Values.postgresql.edc.schemaAutoCreate | quote }}
+
+            ######################################
+            ## Additional environment variables ##
+            ######################################
+            - name: "EDC_RUNTIME_ID"
+              value: {{ include "issuerservice.fullname" .}}-issuerservice
+            - name: "EDC_IH_ISSUER_DEV_DEFAULTCONFIG"
+              value: /app/setup.json
+          {{- range $key, $value := .Values.issuerservice.envValueFrom }}
+            - name: {{ $key | quote }}
+              valueFrom:
+                {{- tpl (toYaml $value) $ | nindent 16 }}
+          {{- end }}
+          {{- range $key, $value := .Values.issuerservice.env }}
+            - name: {{ $key | quote }}
+              value: {{ $value | quote }}
+          {{- end }}
+          {{- if and (or .Values.issuerservice.envSecretNames .Values.issuerservice.envConfigMapNames) (or (gt (len .Values.issuerservice.envSecretNames) 0) (gt (len .Values.issuerservice.envConfigMapNames) 0)) }}
+          envFrom:
+          {{- range $value := .Values.issuerservice.envSecretNames }}
+            - secretRef:
+                name: {{ $value | quote }}
+          {{- end }}
+          {{- range $value := .Values.issuerservice.envConfigMapNames }}
+            - configMapRef:
+                name: {{ $value | quote }}
+          {{- end }}
+          {{- end }}
+          volumeMounts:
+            {{- if .Values.issuerservice.volumeMounts }}
+            {{- toYaml .Values.issuerservice.volumeMounts | nindent 12 }}
+            {{- end}}
+            - name: logging-config
+              mountPath: /app/logging.properties
+              subPath: logging.properties
+            {{- if .Values.customCaCerts }}
+            - name: custom-cacerts
+              mountPath: /opt/java/openjdk/lib/security/cacerts
+              subPath: cacerts
+            {{- end }}
+            - name: "tmp"
+              mountPath: "/tmp"
+            - name: mc-cred-def
+              mountPath: /app/setup.json
+              subPath: mc-cred-def.json
+      volumes:
+        {{- if .Values.issuerservice.volumeMounts }}
+        {{- toYaml .Values.issuerservice.volumes | nindent 8 }}
+        {{- end}}
+        - name: "logging-config"
+          configMap:
+            name: {{ include "issuerservice.fullname" . }}-logging-config
+            items:
+              - key: "logging.properties"
+                path: "logging.properties"
+        {{- if .Values.customCaCerts }}
+        - name: custom-cacertificates
+          configMap:
+            name: {{ include "issuerservice.fullname" . }}-custom-cacerts
+            defaultMode: 0400
+        - name: custom-cacerts
+          emptyDir:
+            sizeLimit: 1Mi
+        {{- end }}
+        - name: "tmp"
+          emptyDir: { }
+        {{- if and .Values.issuerservice.waitForPostgres .Values.install.postgresql }}
+        - name: postgresql-script
+          configMap:
+            name: {{ include "issuerservice.fullname" . }}-wait-for-postgres
+        {{- end }}
+        - name: mc-cred-def
+          configMap:
+            name: {{ include "issuerservice.fullname" . }}-config
+      {{- with .Values.issuerservice.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.issuerservice.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.issuerservice.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

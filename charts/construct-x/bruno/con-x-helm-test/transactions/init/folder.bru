@@ -1,0 +1,17 @@
+meta {
+  name: init
+  seq: 1
+}
+
+auth {
+  mode: apikey
+}
+
+auth:apikey {
+  key: X-Api-Key
+  value: {{PARTICIPANT_MANAGEMENT_API_KEY}}
+  placement: header
+}
+docs {
+  In this section we are creating a simple data asset on the provider side, i.e. we register an asset, create a policy- and a contract definition. 
+}

@@ -1,0 +1,15 @@
+meta {
+  name: GetRegisteredDataplanes
+  type: http
+  seq: 3
+}
+
+get {
+  url: http://{{CONTROLPLANE_API}}/control/v1/dataplanes
+  body: none
+  auth: inherit
+}
+
+settings {
+  encodeUrl: true
+}

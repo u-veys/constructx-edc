@@ -1,0 +1,42 @@
+#################################################################################
+#  Copyright (c) 2026 Materna Information & Communications SE
+#
+#  See the NOTICE file(s) distributed with this work for additional
+#  information regarding copyright ownership.
+#
+#  This program and the accompanying materials are made available under the
+#  terms of the Apache License, Version 2.0 which is available at
+#  https://www.apache.org/licenses/LICENSE-2.0.
+#
+#  Unless required by applicable law or agreed to in writing, software
+#  distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
+#  WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
+#  License for the specific language governing permissions and limitations
+#  under the License.
+#
+#  SPDX-License-Identifier: Apache-2.0
+#################################################################################
+
+
+---
+{{- if .Values.issuerservice.waitForPostgres }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "issuerservice.fullname" . }}-wait-for-postgres
+  namespace: {{ .Release.Namespace | default "default" | quote }}
+  labels:
+    {{- include "issuerservice.labels" . | nindent 4 }}
+data:
+  wait-for-postgres.sh: |
+    #!/bin/sh
+    
+    POSTGRES_HOST="{{ $.Release.Name }}-postgresql.{{ $.Release.Namespace }}.svc.cluster.local"
+    POSTGRES_PORT="5432"
+
+    until nc -z $POSTGRES_HOST $POSTGRES_PORT; do
+      echo "Waiting for PostgreSQL to be available at $POSTGRES_HOST:$POSTGRES_PORT"
+      sleep 2
+    done;
+    echo "PostgreSQL is available"
+{{- end }}

@@ -1,0 +1,63 @@
+participant:
+  id: "participant-id"
+  contextId:  "participant-context-id"
+
+identityhub:
+  id: "did:web:participant-identityhub.dev"
+  trustedIssuers:
+    - id: "did:web:dataspace-issuerservice.dev"
+      supportedTypes:
+        - "*"
+  sts:
+    oauth:
+      client:
+        id: "did:web:participant-identityhub.dev"
+        secret_alias: "secret" # must match the alias set in the participant registration request
+  ingresses:
+    - enabled: true
+      hostname: "participant-identityhub.dev"
+      className: "nginx"
+      endpoints:
+        - did
+        - credentials
+        - identity
+      tls:
+        enabled: false
+
+controlplane:
+  endpoints:
+    management:
+      authKey: "password"
+  ingresses:
+    - enabled: true
+      hostname: "participant-controlplane.dev"
+      className: "nginx"
+      endpoints:
+        - management
+        - protocol
+      tls:
+        enabled: false
+
+dataplane:
+  token:
+    # if true, the private key & public key are created by a vault-job with the given aliases
+    vaultJob: true
+    signer:
+      privatekey_alias: "dataplane_priv"
+    verifier:
+      publickey_alias: "dataplane_pub"
+  ingresses:
+    - enabled: true
+      hostname: "participant-dataplane.dev"
+      className: "nginx"
+      endpoints:
+        - public
+      tls:
+        enabled: false
+
+vault:
+  server:
+    dev:
+      devRootToken: "root"
+  hashicorp:
+    token: "root" # must match devRootToken

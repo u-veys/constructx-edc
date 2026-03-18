@@ -1,0 +1,34 @@
+meta {
+  name: InitPullTransfer
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{PARTICIPANT_MANAGEMENT_API}}/v3/transferprocesses
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+      "@context": {
+          "edc": "https://w3id.org/edc/v0.0.1/ns/"
+      },
+      "@type": "TransferRequestDto",
+      "protocol": "dataspace-protocol-http",
+      "contractId": "{{contractId}}",
+      "counterPartyAddress": "{{PROVIDER_DSP_API}}",
+      "connectorId": "{{PROVIDER_ID}}",
+      "transferType": "HttpData-PULL"
+  }
+}
+
+script:post-response {
+  const transferId = res.getBody()['@id'];
+  bru.setEnvVar("transferId", transferId);
+}
+
+settings {
+  encodeUrl: true
+}

@@ -1,0 +1,15 @@
+meta {
+  name: Get Issuer Did Document
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{ISSUER_DID_API}}
+  body: none
+  auth: inherit
+}
+
+settings {
+  encodeUrl: true
+}

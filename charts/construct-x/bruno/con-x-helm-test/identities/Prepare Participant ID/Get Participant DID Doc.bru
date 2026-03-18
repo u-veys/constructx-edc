@@ -1,0 +1,15 @@
+meta {
+  name: Get Participant DID Doc
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{PARTICIPANT_IH_DID_API}}
+  body: none
+  auth: inherit
+}
+
+settings {
+  encodeUrl: true
+}

@@ -1,0 +1,62 @@
+meta {
+  name: CreateParticipant
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{PARTICIPANT_IH_ID_API}}/v1alpha/participants
+  body: json
+  auth: inherit
+}
+
+headers {
+  x-api-key: YWRtaW4.adminKey
+}
+
+body:json {
+  {
+      "roles":[],
+      "serviceEndpoints":[{
+        "id": "CredentialService-ID",
+        "type": "CredentialService", 
+        "serviceEndpoint": "http://{{IDENTITYHUB_API}}/api/credentials/v1/participants/{{B64_PARTICIPANT_ID}}"
+      }],
+      "additionalProperties": {
+        "clientSecret": "secret" // clientSecret-alias
+      },
+      "active": true,
+      "participantContextId": "{{PARTICIPANT_ID}}",
+      "did": "{{PARTICIPANT_ID}}",
+      "key":{
+          "keyId": "{{PARTICIPANT_ID}}#key-1",
+          "privateKeyAlias": "{{PARTICIPANT_ID}}-alias",
+          "keyGeneratorParams":{
+              "algorithm": "EdDSA",
+              "curve": "Ed25519"
+          }
+      }
+  }
+}
+
+script:pre-request {
+  const btoa = require("btoa");
+  const cons_id = bru.getEnvVar("PARTICIPANT_ID");
+  bru.setEnvVar("B64_PARTICIPANT_ID", btoa(cons_id));
+}
+
+script:post-response {
+  const apiKey = res.getBody().apiKey.trim();
+  if (apiKey) {
+    bru.setEnvVar("PARTICIPANT_IH_APIKEY", apiKey);
+  }
+  const stsSecret = res.getBody().clientSecret.trim();
+  if (stsSecret) {
+    bru.setEnvVar("PARTICIPANT_STS_SECRET", stsSecret)
+  }
+  
+}
+
+settings {
+  encodeUrl: true
+}

@@ -1,0 +1,9 @@
+{
+  "version": "1",
+  "name": "con-x-helm-test",
+  "type": "collection",
+  "ignore": [
+    "node_modules",
+    ".git"
+  ]
+}
